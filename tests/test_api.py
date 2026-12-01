@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -136,6 +137,26 @@ async def test_ics_feed_still_spans_both_keys(rollover_db: Path) -> None:
     _key, lessons = api_mod._get_lessons_for_ics("Helena", 30, 60)
 
     assert {lesson["student_key"] for lesson in lessons} == {"OLD", "NEW"}
+
+
+async def test_ics_fetch_is_logged(
+    rollover_db: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Access logs are off, so each calendar fetch logs itself with the client UA."""
+    req = make_mocked_request(
+        "GET",
+        "/calendar/Helena.ics",
+        headers={"User-Agent": "iOS/18.1 (22B83) dataaccessd/1.0"},
+        match_info={"student": "Helena"},
+    )
+    with caplog.at_level(logging.INFO, logger="vulcan_notify.api"):
+        resp = await api_mod.handle_calendar(req)
+
+    assert resp.status == 200
+    [msg] = [r.getMessage() for r in caplog.records if "ICS served" in r.getMessage()]
+    assert "student='Helena'" in msg
+    assert "lessons=2" in msg
+    assert "dataaccessd" in msg
 
 
 async def _retire_old(db_path: Path) -> None:

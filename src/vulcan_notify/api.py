@@ -1006,6 +1006,16 @@ async def handle_calendar(request: web.Request) -> web.Response:
     body = build_calendar(
         student_name, lessons, key, stale=is_stale, stale_since=stale_since
     )
+    # Access logging is off (HA polling noise), but calendar subscribers poll rarely
+    # and "did the phone actually fetch the feed?" is unanswerable without this line.
+    logger.info(
+        "ICS served: student=%r lessons=%d stale=%s client=%s ua=%r",
+        student_name,
+        len(lessons),
+        is_stale,
+        request.remote,
+        request.headers.get("User-Agent", ""),
+    )
     return web.Response(
         body=body.encode("utf-8"),
         content_type="text/calendar",
