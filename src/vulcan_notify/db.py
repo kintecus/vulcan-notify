@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import aiosqlite
 
 from vulcan_notify.drift import KnownPath
-from vulcan_notify.freshness import ages
+from vulcan_notify.freshness import age_seconds
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -1394,17 +1394,11 @@ class Database:
             # Messages are account-wide, everything else is per student. A section is
             # only as fresh as its stalest active student.
             keys = [""] if section == "messages" else active_keys
-            pairs = [ages(stamps.get(f"last_success:{k}:{section}"), now) for k in keys] or [None]
-            if any(p is None for p in pairs):
-                age: float | None = None
-                effective: float | None = None
-            else:
-                age = max(p[0] for p in pairs if p is not None)
-                effective = max(p[1] for p in pairs if p is not None)
+            found = [age_seconds(stamps.get(f"last_success:{k}:{section}"), now) for k in keys]
+            age = None if not found or None in found else max(a for a in found if a is not None)
             sections[section] = {
                 "age_seconds": None if age is None else int(age),
-                # Compared on effective age: a quiet-hours pause is not staleness.
-                "stale": True if effective is None else effective > stale_after_seconds,
+                "stale": True if age is None else age > stale_after_seconds,
             }
 
         stale = [name for name, s in sections.items() if s["stale"]]

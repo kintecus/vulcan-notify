@@ -14,7 +14,7 @@ from typing import Any
 from aiohttp import web
 
 from vulcan_notify.config import settings
-from vulcan_notify.freshness import ages, next_wakeup
+from vulcan_notify.freshness import age_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -74,17 +74,11 @@ def _get_health() -> dict[str, Any]:
         # Messages are account-wide; everything else is per student. A section is
         # only as fresh as its stalest active student.
         keys = [""] if section == "messages" else active_keys
-        pairs = [ages(stamps.get(f"last_success:{k}:{section}"), now) for k in keys] or [None]
-        if any(p is None for p in pairs):
-            age: float | None = None
-            effective: float | None = None
-        else:
-            age = max(p[0] for p in pairs if p is not None)
-            effective = max(p[1] for p in pairs if p is not None)
+        found = [age_seconds(stamps.get(f"last_success:{k}:{section}"), now) for k in keys]
+        age = None if not found or None in found else max(a for a in found if a is not None)
         sections[section] = {
             "age_seconds": None if age is None else int(age),
-            # Compared on effective age: a quiet-hours pause is not staleness.
-            "stale": True if effective is None else effective > stale_after,
+            "stale": True if age is None else age > stale_after,
         }
 
     stale = [name for name, s in sections.items() if s["stale"]]
@@ -103,22 +97,12 @@ def _get_health() -> dict[str, Any]:
         s["age_seconds"] for s in sections.values() if s["age_seconds"] is not None
     ]
 
-    # Surfaced so an idle-but-healthy service says why it is idle. Without it, a
-    # five-hour-old age_seconds next to status "ok" reads like a bug in the check.
-    resume_at = next_wakeup(now)
-
     return {
         "status": status,
         "stale": status in ("stale", "failed"),
         "stale_sections": stale,
         "age_seconds": max(known_ages) if known_ages else None,
         "stale_after_seconds": stale_after,
-        "quiet_hours": {
-            "start": settings.quiet_hours_start,
-            "end": settings.quiet_hours_end,
-            "active": resume_at is not None,
-            "resumes_at": resume_at.isoformat() if resume_at else None,
-        },
         "sections": sections,
         "last_run": last_run,
         "api_drift": drift,

@@ -98,7 +98,6 @@ uv run vulcan-notify sync
 | `vulcan-notify auth` | Browser login, saves session cookies |
 | `vulcan-notify test` | Check whether the saved session is valid |
 | `vulcan-notify sync` | Fetch, diff, and publish changes (default) |
-| `vulcan-notify heartbeat` | Publish the retained MQTT heartbeat only, no sync |
 | `vulcan-notify calendar` | Force a clean re-sync of macOS Calendar events |
 | `vulcan-notify tui` | Textual browser for synced content (`uv sync --extra tui`) |
 | `vulcan-notify summarize [--type sync\|messages] [--days N]` | AI digest of recent changes or messages (needs `LLM_API_KEY`) |
@@ -109,7 +108,7 @@ uv run vulcan-notify sync
 In production, vulcan-notify runs in Docker on a Proxmox LXC as two services: the sync loop and the API. It publishes to the Mosquitto add-on in Home Assistant OS.
 
 - **MQTT (event-driven)** - topics follow `<prefix>/<student>/<segment>/<change_type>`, e.g. `school/alice/grades/new` or `school/alice/remarks/new`, with JSON payloads. Days off and announcements that all students share go to `school/all/...` once. API drift alerts go to `school/system/api/drift`. A retained `school/status` heartbeat with an LWT lets HA detect a silent daemon.
-- **HTTP (pull-based)** - REST sensors poll `/api/grades/monthly`, `/api/messages`, `/api/schedule`, and others. `/api/health` returns 503 when data goes stale (quiet hours don't count toward staleness) and lists recent API drift. Any calendar client can subscribe to `/calendar/<name>.ics`.
+- **HTTP (pull-based)** - REST sensors poll `/api/grades/monthly`, `/api/messages`, `/api/schedule`, and others. `/api/health` returns 503 when data goes stale and lists recent API drift. Any calendar client can subscribe to `/calendar/<name>.ics`.
 
 Setup: [`docs/deployment.md`](docs/deployment.md).
 
@@ -160,8 +159,6 @@ Set these as environment variables or in `.env`.
 | `SYNC_MESSAGE_HISTORY_PAGES` | `3` | Older inbox pages (50 each) to backfill per run, until the oldest is stored |
 | `SYNC_HISTORY_KEEP_DAYS` | `90` | Retention for sync run history and the change log |
 | `POLL_INTERVAL` | `1800` | Seconds between syncs in the service loop |
-| `QUIET_HOURS_START` / `QUIET_HOURS_END` | `0` / `5` | Hours (0-23) when syncing pauses |
-| `QUIET_HOURS_TZ` | `Europe/Warsaw` | Time zone for the quiet window (the container stays on UTC) |
 | `STALE_AFTER_SECONDS` | `3600` | Data age at which `/api/health` reports stale |
 | `MESSAGE_SENDER_WHITELIST` | (empty) | Comma-separated sender names, empty shows all |
 | `DISPLAY_NAME_MAP` | (empty) | JSON map of full name to nickname for notification titles |
