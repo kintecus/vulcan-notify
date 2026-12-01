@@ -292,7 +292,9 @@ async def drain_outbox(db: Database) -> tuple[int, int]:
             will=will,
         ) as client:
             for item in queue:
-                await client.publish(str(item["topic"]), str(item["payload"]))
+                # QoS 1 so the outbox row is only cleared once the broker has acked it;
+                # at QoS 0 "delivered" meant "left this container".
+                await client.publish(str(item["topic"]), str(item["payload"]), qos=1)
                 published_ids.append(int(item["id"]))
                 logger.debug("MQTT publish: %s", item["topic"])
 

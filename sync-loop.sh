@@ -38,15 +38,15 @@ while true; do
         # to `unavailable`, wiped its `ts` attribute, and left the dashboard tile
         # reading "never synced" every night. Staying audible while deliberately idle
         # is the whole point of a heartbeat.
-        if [ "$sleep_for" -gt "$POLL_INTERVAL" ]; then
-            echo "[sync-loop] Quiet hours until ${QUIET_HOURS_END}:00 (${sleep_for}s), heartbeat every ${POLL_INTERVAL}s..."
-            sleep "$POLL_INTERVAL"
-            uv run vulcan-notify heartbeat \
-                || echo "[sync-loop] WARN quiet-hours heartbeat failed" >&2
-        else
-            echo "[sync-loop] Quiet hours, sleeping ${sleep_for}s until ${QUIET_HOURS_END}:00..."
-            sleep "$sleep_for"
-        fi
+        #
+        # Beat BEFORE each nap, not after: the loop enters quiet hours having already
+        # slept one interval since the last sync, so napping first left a ~2x interval
+        # gap (~60 min) that outlived expire_after every night around midnight.
+        uv run vulcan-notify heartbeat \
+            || echo "[sync-loop] WARN quiet-hours heartbeat failed" >&2
+        nap=$(( sleep_for < POLL_INTERVAL ? sleep_for : POLL_INTERVAL ))
+        echo "[sync-loop] Quiet hours until ${QUIET_HOURS_END}:00 (${sleep_for}s left), sleeping ${nap}s..."
+        sleep "$nap"
         continue
     fi
 

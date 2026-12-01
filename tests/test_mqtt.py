@@ -336,6 +336,8 @@ async def test_publish_sends_changes(db: Database) -> None:
     assert mock_client_instance.publish.call_count == 2
     topics = [c.args[0] for c in mock_client_instance.publish.call_args_list]
     assert topics == ["school/kacper/grades/new", "school/status"]
+    # Change events need the broker's ack before the outbox row is cleared
+    assert mock_client_instance.publish.call_args_list[0].kwargs.get("qos") == 1
     # Outbox drained on success
     assert await db.list_mqtt_outbox() == []
 
